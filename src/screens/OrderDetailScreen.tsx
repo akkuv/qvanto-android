@@ -4,18 +4,22 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { colors, fonts, radius, shadow, inr, categoryImage } from '../theme';
 import { useStore, Order } from '../store/StoreContext';
-import { apiFetch } from '../lib/api';
+import { apiFetch, errorMessage } from '../lib/api';
 import { LoadingView, PageHeader, RemoteImage, PrimaryButton } from '../components/ui';
+import { RazorpayModal, RazorpaySession } from '../components/RazorpayModal';
 import { StatusPill } from './OrdersScreen';
 
 export function OrderDetailScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
-  const { orders, user, products } = useStore();
+  const { orders, user, products, verifyRazorpayPayment, refreshOrders, toast } = useStore();
   const id = String(route.params?.id || '');
   const justPlaced = String(route.params?.justPlaced || '') === '1';
   const [order, setOrder] = useState<Order | null>(orders.find(o => String(o.id) === id) || null);
   const [loading, setLoading] = useState(!order);
+  const [rzpSession, setRzpSession] = useState<RazorpaySession | null>(null);
+  const [paying, setPaying] = useState(false);
+  const paymentPending = String(route.params?.paymentPending || '') === '1';
 
   useEffect(() => {
     const found = orders.find(o => String(o.id) === id);
@@ -29,6 +33,54 @@ export function OrderDetailScreen() {
     }).catch(() => {}).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [id, orders, user]);
+
+
+  const payNow = async () => {
+    if (!order) return;
+    setPaying(true);
+    try {
+      const cfg = await apiFetch<{ enabled?: boolean; keyId?: string; message?: string }>('/api/payments/razorpay/config');
+      if (!cfg || !cfg.enabled || !cfg.keyId) throw new Error(cfg?.message || 'Razorpay is not configured on the server');
+      const amountPaise = Math.round(Number(order.total || 0) * 100);
+      const rzpOrder = await apiFetch<{ order_id?: string; amount?: number; currency?: string }>('/api/create-order', {
+        method: 'POST', body: JSON.stringify({ amount: amountPaise, currency: 'INR', receipt: String(order.id) }),
+      });
+      if (!rzpOrder?.order_id) throw new Error('Could not create Razorpay order');
+      setRzpSession({
+        orderId: order.id,
+        keyId: cfg.keyId,
+        rzpOrderId: rzpOrder.order_id,
+        amount: Number(rzpOrder.amount || amountPaise),
+        currency: rzpOrder.currency || 'INR',
+        customerName: order.address?.name || user?.name || '',
+        customerEmail: user?.email || '',
+        customerPhone: order.address?.phone || user?.phone || '',
+      });
+    } catch (e: any) {
+      toast(errorMessage(e, 'Could not open Razorpay checkout'), 'error');
+    } finally { setPaying(false); }
+  };
+
+  const onPaySuccess = async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature?: string }) => {
+    if (!order) return;
+    setRzpSession(null);
+    try {
+      const verified = await verifyRazorpayPayment(order.id, {
+        razorpay_order_id: response.razorpay_order_id,
+        razorpay_payment_id: response.razorpay_payment_id,
+        razorpay_signature: response.razorpay_signature || '',
+      });
+      if (verified && verified.success === true) {
+        toast('Payment successful');
+        await refreshOrders();
+        setOrder(prev => prev ? { ...prev, paymentStatus: 'CAPTURED', paymentStatusLabel: 'PAID' } : prev);
+      } else {
+        toast(verified?.message || 'Payment verification failed', 'error');
+      }
+    } catch (e: any) {
+      toast(errorMessage(e, 'Payment verification failed'), 'error');
+    }
+  };
 
   if (loading) return <LoadingView label="Loading order…" />;
   if (!order) {
@@ -61,6 +113,17 @@ export function OrderDetailScreen() {
               <Text style={styles.successTitle}>Order confirmed</Text>
               <Text style={styles.successSub}>Thank you for shopping with Qvanto. We&apos;ve sent your order to the seller.</Text>
             </View>
+          </View>
+        ) : null}
+
+        {order.paymentStatus === 'PENDING' && String(order.paymentMethod || '').toUpperCase() === 'RAZORPAY' ? (
+          <View style={styles.pendingCard}>
+            <View style={styles.pendingIcon}><Ionicons name="card-outline" size={20} color={colors.warning} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.pendingTitle}>Payment pending</Text>
+              <Text style={styles.pendingSub}>{paymentPending ? 'Your order is saved. Complete payment to confirm it.' : 'Complete your Razorpay payment to confirm this order.'}</Text>
+            </View>
+            <PrimaryButton label="Pay now" small onPress={payNow} loading={paying} style={{ paddingHorizontal: 16 }} />
           </View>
         ) : null}
 
@@ -124,12 +187,18 @@ export function OrderDetailScreen() {
           {address.phone ? <Text style={styles.addrText}>Phone: {address.phone}</Text> : null}
         </View>
 
-        <Pressable style={styles.helpRow} onPress={() => navigation.navigate('Home', { screen: 'AccountTab' })}>
+        <Pressable style={styles.helpRow} onPress={() => navigation.navigate('Support', { orderId: order.id })}>
           <Ionicons name="headset-outline" size={19} color={colors.goldDark} />
           <Text style={{ flex: 1, fontSize: 13, color: colors.inkSoft, fontFamily: fonts.medium, fontWeight: '600' }}>Need help with this order?</Text>
           <Ionicons name="chevron-forward" size={17} color={colors.muted} />
         </Pressable>
       </ScrollView>
+      <RazorpayModal
+        session={rzpSession}
+        onSuccess={onPaySuccess}
+        onDismiss={() => { setRzpSession(null); toast('Payment cancelled', 'info'); }}
+        onFailure={(message) => { setRzpSession(null); toast(message, 'error'); }}
+      />
     </View>
   );
 }
@@ -162,5 +231,9 @@ const styles = StyleSheet.create({
   totalVal: { fontSize: 20, color: colors.ink, fontFamily: fonts.medium, fontWeight: '800' },
   addrName: { fontSize: 13.5, color: colors.ink, fontFamily: fonts.medium, fontWeight: '700' },
   addrText: { fontSize: 12.5, color: colors.muted, lineHeight: 19, marginTop: 4, fontFamily: fonts.sans },
+  pendingCard: { flexDirection: 'row', alignItems: 'center', gap: 11, backgroundColor: colors.warningSoft, borderRadius: 20, padding: 13, marginBottom: 14, borderWidth: 1, borderColor: '#F0DFBE' },
+  pendingIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  pendingTitle: { fontSize: 13.5, color: colors.ink, fontFamily: fonts.medium, fontWeight: '700' },
+  pendingSub: { fontSize: 10.5, color: colors.muted, marginTop: 2, lineHeight: 15, fontFamily: fonts.sans },
   helpRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.goldSoft, borderRadius: 18, padding: 15 },
 });

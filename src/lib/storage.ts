@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 const TOKEN_KEY = 'qvanto_access_token';
+const REFRESH_KEY = 'qvanto_refresh_token';
 const USER_KEY = 'qvanto_user';
 const GUEST_KEY = 'qvanto_guest_token';
 
@@ -17,6 +18,9 @@ async function safeDel(key: string): Promise<void> {
 export async function saveToken(token: string) { await safeSet(TOKEN_KEY, token); }
 export async function getToken(): Promise<string | null> { return safeGet(TOKEN_KEY); }
 export async function clearToken() { await safeDel(TOKEN_KEY); }
+export async function saveRefreshToken(token: string) { await safeSet(REFRESH_KEY, token); }
+export async function getRefreshToken(): Promise<string | null> { return safeGet(REFRESH_KEY); }
+export async function clearRefreshToken() { await safeDel(REFRESH_KEY); }
 
 export async function saveUser(user: unknown) { await safeSet(USER_KEY, JSON.stringify(user)); }
 export async function getUser<T = unknown>(): Promise<T | null> {
@@ -31,5 +35,5 @@ export async function getGuestToken(): Promise<string | null> { return safeGet(G
 export async function clearGuestToken() { await safeDel(GUEST_KEY); }
 
 export async function clearSessionStorage() {
-  await Promise.all([clearToken(), clearUser()]);
+  await Promise.all([clearToken(), clearRefreshToken(), clearUser()]);
 }

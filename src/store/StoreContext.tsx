@@ -2,10 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, shadow } from '../theme';
-import { apiFetch, errorMessage, setTokenProvider } from '../lib/api';
+import { apiFetch, API_BASE, errorMessage, setTokenProvider, setRefreshHandler } from '../lib/api';
 import {
-  clearGuestToken, clearSessionStorage, getGuestToken, getToken, getUser,
-  saveGuestToken, saveToken, saveUser,
+  clearGuestToken, clearSessionStorage, getGuestToken, getRefreshToken, getToken, getUser,
+  saveGuestToken, saveRefreshToken, saveToken, saveUser,
 } from '../lib/storage';
 
 export type Product = {
@@ -61,6 +61,7 @@ export type Cms = {
 };
 export type Catalog = { categories: string[]; brands: string[]; collections: any[] };
 export type ToastType = 'success' | 'error' | 'info';
+export type OtpSendResponse = { sent?: boolean; mobile?: string; provider?: string; mode?: string; devOtp?: string; expiresInSeconds?: number; resendAfterSeconds?: number; message?: string; error?: string };
 
 type StoreValue = {
   ready: boolean;
@@ -89,6 +90,10 @@ type StoreValue = {
   toggleWishlist: (product: Product) => Promise<boolean>;
   isWishlisted: (id: string) => boolean;
   placeOrder: (input: { address: Address; paymentMethod: string }) => Promise<Order>;
+  verifyRazorpayPayment: (orderId: string, response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => Promise<{ success?: boolean; message?: string }>;
+  sendOtp: (mobile: string) => Promise<OtpSendResponse>;
+  verifyOtp: (input: { mobile: string; otp: string; name?: string }) => Promise<User>;
+  refreshOrders: () => Promise<void>;
   fetchOffers: () => Promise<any>;
 };
 
@@ -111,19 +116,95 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [toastState, setToastState] = useState<{ message: string; type: ToastType; id: number } | null>(null);
   const tokenRef = useRef<string | null>(null);
+  const refreshTokenRef = useRef<string | null>(null);
   const guestRef = useRef<string | null>(null);
   const userRef = useRef<User | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    setTokenProvider(async () => tokenRef.current);
-  }, []);
 
   const toast = useCallback((message: string, type: ToastType = 'success') => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     setToastState({ message, type, id: Date.now() });
     toastTimer.current = setTimeout(() => setToastState(null), 2800);
   }, []);
+
+  const refreshAccessToken = useCallback(async (): Promise<string | null> => {
+    const rt = refreshTokenRef.current;
+    if (!rt) {
+      if (tokenRef.current) {
+        tokenRef.current = null;
+        userRef.current = null;
+        guestRef.current = null;
+        await clearSessionStorage().catch(() => {});
+        setUser(null);
+        setCart([]);
+        setCartSubtotal(0);
+        setWishlist([]);
+        setOrders([]);
+        setAddresses([]);
+        toast('Your session expired. Please sign in again.', 'info');
+      }
+      return null;
+    }
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: rt }),
+      });
+    } catch {
+      return null; // offline — keep the refresh token for a later attempt
+    }
+    const data = await res.json().catch(() => null as any);
+    if (!res.ok || !data || typeof data.token !== 'string') {
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        tokenRef.current = null;
+        refreshTokenRef.current = null;
+        userRef.current = null;
+        guestRef.current = null;
+        await clearSessionStorage().catch(() => {});
+        await clearGuestToken().catch(() => {});
+        setUser(null);
+        setCart([]);
+        setCartSubtotal(0);
+        setWishlist([]);
+        setOrders([]);
+        setAddresses([]);
+        toast('Your session expired. Please sign in again.', 'info');
+      }
+      return null;
+    }
+    tokenRef.current = data.token;
+    if (typeof data.refreshToken === 'string' && data.refreshToken) {
+      refreshTokenRef.current = data.refreshToken;
+      await saveRefreshToken(data.refreshToken);
+    }
+    await saveToken(data.token);
+    if (data.user) {
+      userRef.current = data.user;
+      await saveUser(data.user);
+      setUser(data.user);
+    }
+    return data.token;
+  }, [toast]);
+
+  const applyAuthSession = useCallback(async (data: { token: string; refreshToken?: string; user: User }) => {
+    tokenRef.current = data.token;
+    if (data.refreshToken) {
+      refreshTokenRef.current = data.refreshToken;
+      await saveRefreshToken(data.refreshToken);
+    }
+    userRef.current = data.user;
+    guestRef.current = null;
+    await Promise.all([saveToken(data.token), saveUser(data.user), clearGuestToken()]);
+    setUser(data.user);
+  }, []);
+
+  useEffect(() => {
+    setTokenProvider(async () => tokenRef.current);
+    setRefreshHandler(refreshAccessToken);
+    return () => { setRefreshHandler(null); };
+  }, [refreshAccessToken]);
 
   const loadPublic = useCallback(async () => {
     const [p, c, cat] = await Promise.all([
@@ -193,8 +274,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
     (async () => {
       try {
-        const [tok, savedUser, guest] = await Promise.all([getToken(), getUser<User>(), getGuestToken()]);
+        const [tok, savedUser, guest, refreshTok] = await Promise.all([getToken(), getUser<User>(), getGuestToken(), getRefreshToken()]);
         tokenRef.current = tok;
+        refreshTokenRef.current = refreshTok;
         userRef.current = savedUser;
         guestRef.current = guest;
         if (mounted) setUser(savedUser);
@@ -234,18 +316,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return data;
   }, [products]);
 
+  const sendOtp = useCallback(async (mobile: string) => {
+    return apiFetch<OtpSendResponse>('/api/auth/otp/send', { method: 'POST', body: JSON.stringify({ mobile }) });
+  }, []);
+
+  const verifyOtp = useCallback(async (input: { mobile: string; otp: string; name?: string }) => {
+    const body: Record<string, unknown> = { mobile: input.mobile, otp: input.otp };
+    if (input.name && input.name.trim()) body.name = input.name.trim();
+    if (guestRef.current) body.guestToken = guestRef.current;
+    const data = await apiFetch<{ token: string; refreshToken?: string; user: User; registered?: boolean }>('/api/auth/otp/verify', { method: 'POST', body: JSON.stringify(body) });
+    await applyAuthSession(data);
+    await loadAccountData();
+    return data.user;
+  }, [applyAuthSession, loadAccountData]);
+
   const login = useCallback(async (email: string, password: string) => {
     const body: Record<string, unknown> = { email: email.trim(), password };
     if (guestRef.current) body.guestToken = guestRef.current;
     const data = await apiFetch<{ token: string; refreshToken?: string; user: User }>('/api/auth/login', { method: 'POST', body: JSON.stringify(body) });
-    tokenRef.current = data.token;
-    userRef.current = data.user;
-    await Promise.all([saveToken(data.token), saveUser(data.user), clearGuestToken()]);
-    guestRef.current = null;
-    setUser(data.user);
+    await applyAuthSession(data);
     await loadAccountData();
     return data.user;
-  }, [loadAccountData]);
+  }, [applyAuthSession, loadAccountData]);
 
   const register = useCallback(async (input: { name: string; email: string; phone?: string; password: string }) => {
     const body: Record<string, unknown> = {
@@ -254,18 +346,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (input.phone?.trim()) body.phone = input.phone.trim();
     if (guestRef.current) body.guestToken = guestRef.current;
     const data = await apiFetch<{ token: string; refreshToken?: string; user: User }>('/api/auth/register', { method: 'POST', body: JSON.stringify(body) });
-    tokenRef.current = data.token;
-    userRef.current = data.user;
-    await Promise.all([saveToken(data.token), saveUser(data.user), clearGuestToken()]);
-    guestRef.current = null;
-    setUser(data.user);
+    await applyAuthSession(data);
     await loadAccountData();
     return data.user;
-  }, [loadAccountData]);
+  }, [applyAuthSession, loadAccountData]);
 
   const logout = useCallback(async () => {
-    try { await apiFetch('/api/auth/logout', { method: 'POST', body: JSON.stringify({}) }); } catch {}
+    try {
+      const body: Record<string, unknown> = {};
+      if (refreshTokenRef.current) body.refreshToken = refreshTokenRef.current;
+      await apiFetch('/api/auth/logout', { method: 'POST', body: JSON.stringify(body) });
+    } catch {}
     tokenRef.current = null;
+    refreshTokenRef.current = null;
     userRef.current = null;
     guestRef.current = null;
     await Promise.all([clearSessionStorage(), clearGuestToken()]);
@@ -371,7 +464,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const order = await apiFetch<Order>('/api/orders', {
       method: 'POST', headers: { 'Idempotency-Key': idem }, body: JSON.stringify(body),
     });
-    if (input.paymentMethod !== 'COD' && order.paymentStatus !== 'CAPTURED') {
+    if (input.paymentMethod !== 'COD' && input.paymentMethod !== 'RAZORPAY' && order.paymentStatus !== 'CAPTURED') {
       const init = await apiFetch<{ id: string }>('/api/payments/initiate', {
         method: 'POST',
         body: JSON.stringify({ orderId: order.id, amount: Number(order.total || 0), method: input.paymentMethod, idempotencyKey: `pay_${order.id}_${Date.now()}` }),
@@ -382,16 +475,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return order;
   }, [loadOrders, loadCart]);
 
+  const verifyRazorpayPayment = useCallback(async (orderId: string, response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+    const res = await apiFetch<{ success?: boolean; message?: string }>('/api/verify-payment', {
+      method: 'POST',
+      body: JSON.stringify({ ...response, orderId }),
+    });
+    await Promise.all([loadOrders(), loadCart()]);
+    return res;
+  }, [loadOrders, loadCart]);
+
+  const refreshOrders = useCallback(async () => { await loadOrders(); }, [loadOrders]);
+
   const fetchOffers = useCallback(async () => apiFetch<any>('/api/recovery/offers'), []);
 
   const cartCount = useMemo(() => cart.reduce((sum, item) => sum + Number(item.qty || 1), 0), [cart]);
   const value = useMemo<StoreValue>(() => ({
     ready, loading, refreshing, error, products, cms, catalog, user, cart, cartCount, cartSubtotal,
     wishlist, orders, addresses, toast, refresh, loadProduct, login, register, logout,
-    addToCart, updateCartQty, removeCartItem, toggleWishlist, isWishlisted, placeOrder, fetchOffers,
+    addToCart, updateCartQty, removeCartItem, toggleWishlist, isWishlisted, placeOrder, verifyRazorpayPayment, sendOtp, verifyOtp, refreshOrders, fetchOffers,
   }), [ready, loading, refreshing, error, products, cms, catalog, user, cart, cartCount, cartSubtotal,
     wishlist, orders, addresses, toast, refresh, loadProduct, login, register, logout,
-    addToCart, updateCartQty, removeCartItem, toggleWishlist, isWishlisted, placeOrder, fetchOffers]);
+    addToCart, updateCartQty, removeCartItem, toggleWishlist, isWishlisted, placeOrder, verifyRazorpayPayment, sendOtp, verifyOtp, refreshOrders, fetchOffers]);
 
   return (
     <StoreContext.Provider value={value}>

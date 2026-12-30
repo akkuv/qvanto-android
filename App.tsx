@@ -21,6 +21,7 @@ import { AuthScreen } from './src/screens/AuthScreen';
 import { OrdersScreen } from './src/screens/OrdersScreen';
 import { OrderDetailScreen } from './src/screens/OrderDetailScreen';
 import { OffersScreen } from './src/screens/OffersScreen';
+import { SupportScreen } from './src/screens/SupportScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -94,6 +95,7 @@ function RootNavigator() {
       <Stack.Screen name="Orders" component={OrdersScreen} />
       <Stack.Screen name="Order" component={OrderDetailScreen} />
       <Stack.Screen name="Offers" component={OffersScreen} />
+      <Stack.Screen name="Support" component={SupportScreen} />
       <Stack.Screen name="Auth" component={AuthScreen} options={{ animation: 'slide_from_bottom' }} />
     </Stack.Navigator>
   );

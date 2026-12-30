@@ -4,15 +4,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, fonts, radius, shadow, inr, categoryImage } from '../theme';
-import { useStore } from '../store/StoreContext';
+import { useStore, Order } from '../store/StoreContext';
+import { apiFetch, errorMessage } from '../lib/api';
 import { EmptyState, Field, PageHeader, PrimaryButton, RemoteImage } from '../components/ui';
+import { RazorpayModal, RazorpaySession } from '../components/RazorpayModal';
 
-type PayMethod = 'COD' | 'UPI' | 'CARD';
+type PayMethod = 'RAZORPAY' | 'COD';
 
 export function CheckoutScreen() {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { user, cart, cartSubtotal, addresses, placeOrder, toast } = useStore();
+  const { user, cart, cartSubtotal, addresses, placeOrder, verifyRazorpayPayment, toast } = useStore();
   const saved = addresses[0];
   const [form, setForm] = useState({
     name: saved?.name || user?.name || '',
@@ -23,9 +25,11 @@ export function CheckoutScreen() {
     pincode: saved?.pincode || saved?.pin || '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [method, setMethod] = useState<PayMethod>('COD');
+  const [method, setMethod] = useState<PayMethod>('RAZORPAY');
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [rzpSession, setRzpSession] = useState<RazorpaySession | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<Order | null>(null);
 
   useEffect(() => {
     if (!form.line1 && !form.city && !form.state && !form.pincode) {
@@ -56,6 +60,29 @@ export function CheckoutScreen() {
     return Object.keys(e).length === 0;
   };
 
+  const launchRazorpay = async (order: Order) => {
+    const cfg = await apiFetch<{ enabled?: boolean; keyId?: string; message?: string }>('/api/payments/razorpay/config');
+    if (!cfg || !cfg.enabled || !cfg.keyId) throw new Error(cfg?.message || 'Razorpay is not configured on the server');
+    const amountPaise = Math.round(Number(order.total || 0) * 100);
+    if (amountPaise < 100) throw new Error('Order amount must be at least ₹1 for Razorpay');
+    const rzpOrder = await apiFetch<{ order_id?: string; amount?: number; currency?: string }>('/api/create-order', {
+      method: 'POST',
+      body: JSON.stringify({ amount: amountPaise, currency: 'INR', receipt: String(order.id) }),
+    });
+    if (!rzpOrder || !rzpOrder.order_id) throw new Error('Could not create Razorpay order');
+    setPendingOrder(order);
+    setRzpSession({
+      orderId: order.id,
+      keyId: cfg.keyId,
+      rzpOrderId: rzpOrder.order_id,
+      amount: Number(rzpOrder.amount || amountPaise),
+      currency: rzpOrder.currency || 'INR',
+      customerName: form.name.trim(),
+      customerEmail: user?.email || '',
+      customerPhone: form.phone.replace(/\D/g, ''),
+    });
+  };
+
   const submit = async () => {
     setFormError(null);
     if (!user) { navigation.navigate('Auth', { redirect: 'Checkout' }); return; }
@@ -70,13 +97,55 @@ export function CheckoutScreen() {
         },
         paymentMethod: method,
       });
-      toast('Order placed successfully');
-      navigation.replace('Order', { id: order.id, justPlaced: '1' });
+      if (method === 'COD') {
+        toast('Order placed successfully');
+        navigation.replace('Order', { id: order.id, justPlaced: '1' });
+        return;
+      }
+      try {
+        await launchRazorpay(order);
+      } catch (e: any) {
+        const msg = errorMessage(e, 'Could not open Razorpay checkout');
+        setFormError(msg);
+        toast(msg, 'error');
+        navigation.replace('Order', { id: order.id, paymentPending: '1' });
+      }
     } catch (e: any) {
-      const msg = e?.message || e?.error || 'Could not place order. Please try again.';
+      const msg = errorMessage(e, 'Could not place order. Please try again.');
       setFormError(msg);
       toast(msg, 'error');
     } finally { setBusy(false); }
+  };
+
+  const onRazorpaySuccess = async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature?: string }) => {
+    const order = pendingOrder;
+    setRzpSession(null);
+    if (!order) return;
+    try {
+      const verified = await verifyRazorpayPayment(order.id, {
+        razorpay_order_id: response.razorpay_order_id,
+        razorpay_payment_id: response.razorpay_payment_id,
+        razorpay_signature: response.razorpay_signature || '',
+      });
+      if (verified && verified.success === true) {
+        toast('Payment successful · Order confirmed');
+        navigation.replace('Order', { id: order.id, justPlaced: '1' });
+      } else {
+        toast(verified?.message || 'Payment verification failed', 'error');
+        navigation.replace('Order', { id: order.id, paymentPending: '1' });
+      }
+    } catch (e: any) {
+      toast(errorMessage(e, 'Payment verification failed'), 'error');
+      navigation.replace('Order', { id: order.id, paymentPending: '1' });
+    }
+  };
+
+  const onRazorpayEnd = (message?: string) => {
+    const order = pendingOrder;
+    setRzpSession(null);
+    if (message) toast(message, 'error');
+    else toast('Payment cancelled. Your order is saved — use Pay now to complete payment.', 'info');
+    if (order) navigation.replace('Order', { id: order.id, paymentPending: '1' });
   };
 
   if (!user) {
@@ -99,14 +168,19 @@ export function CheckoutScreen() {
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <PageHeader title="Checkout" subtitle="SECURE CHECKOUT" onBack={() => navigation.goBack()} />
         <EmptyState icon="bag-handle-outline" title="Your bag is empty" subtitle="Add a product before checking out." actionLabel="Explore products" onAction={() => navigation.navigate('Home', { screen: 'ExploreTab' })} />
+        <RazorpayModal
+          session={rzpSession}
+          onSuccess={onRazorpaySuccess}
+          onDismiss={() => onRazorpayEnd()}
+          onFailure={(message) => onRazorpayEnd(message)}
+        />
       </View>
     );
   }
 
   const payOptions: { key: PayMethod; icon: string; title: string; sub: string; badge?: string }[] = [
+    { key: 'RAZORPAY', icon: 'card-outline', title: 'Razorpay', sub: 'UPI, Cards, NetBanking & Wallets · Secure checkout', badge: 'TEST MODE' },
     { key: 'COD', icon: 'cash-outline', title: 'Cash on Delivery', sub: 'Pay when your order arrives' },
-    { key: 'UPI', icon: 'phone-portrait-outline', title: 'UPI', sub: 'Instant UPI payment', badge: 'TEST MODE' },
-    { key: 'CARD', icon: 'card-outline', title: 'Credit / Debit Card', sub: 'Visa, Mastercard, RuPay', badge: 'TEST MODE' },
   ];
 
   return (
@@ -158,7 +232,7 @@ export function CheckoutScreen() {
               </Pressable>
             );
           })}
-          <Text style={styles.payNote}>Payments are encrypted and processed securely. Online methods are in test mode for this demo build.</Text>
+          <Text style={styles.payNote}>Razorpay payments are encrypted and signature-verified on the server. Razorpay is currently in test mode.</Text>
         </View>
 
         <View style={styles.card}>
@@ -194,8 +268,14 @@ export function CheckoutScreen() {
           <Text style={styles.barLabel}>TOTAL</Text>
           <Text style={styles.barPrice}>{inr(total)}</Text>
         </View>
-        <PrimaryButton label={method === 'COD' ? 'Place order' : 'Pay & place order'} icon="shield-checkmark-outline" onPress={submit} loading={busy} style={{ flex: 1.35 }} />
+        <PrimaryButton label={method === 'COD' ? 'Place order' : 'Pay securely with Razorpay'} icon={method === 'COD' ? 'shield-checkmark-outline' : 'lock-closed-outline'} onPress={submit} loading={busy} style={{ flex: 1.35 }} textStyle={{ fontSize: 13.5 }} />
       </View>
+      <RazorpayModal
+        session={rzpSession}
+        onSuccess={onRazorpaySuccess}
+        onDismiss={() => onRazorpayEnd()}
+        onFailure={(message) => onRazorpayEnd(message)}
+      />
     </KeyboardAvoidingView>
   );
 }

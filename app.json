@@ -2,7 +2,7 @@
   "expo": {
     "name": "Qvanto",
     "slug": "qvanto",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "scheme": "qvanto",
     "userInterfaceStyle": "light",
@@ -31,7 +31,8 @@
             "DEFAULT"
           ]
         }
-      ]
+      ],
+      "versionCode": 2
     },
     "plugins": [
       "expo-secure-store",

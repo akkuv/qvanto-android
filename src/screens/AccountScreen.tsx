@@ -96,7 +96,7 @@ export function AccountScreen() {
 
         <Text style={styles.sectionLabel}>SHOPPING</Text>
         <View style={styles.menuCard}>
-          <MenuRow icon="receipt-outline" title="My orders" subtitle={user ? `${orders.length} order${orders.length === 1 ? '' : 's'} placed` : 'Sign in to view'} onPress={() => navigation.navigate(user ? 'Orders' : 'Auth', user ? undefined : { redirect: 'Home' })} />
+          <MenuRow icon="receipt-outline" title="My orders" subtitle={user ? `${orders.length} order${orders.length === 1 ? '' : 's'} placed` : 'Sign in to view'} onPress={() => navigation.navigate(user ? 'Orders' : 'Auth', user ? undefined : { redirect: 'Orders' })} />
           <View style={styles.menuDivider} />
           <MenuRow icon="heart-outline" title="Wishlist" subtitle={user ? `${wishlist.length} saved item${wishlist.length === 1 ? '' : 's'}` : 'Your favourites'} onPress={() => navigation.navigate('WishlistTab')} />
           <View style={styles.menuDivider} />
@@ -107,7 +107,7 @@ export function AccountScreen() {
 
         <Text style={styles.sectionLabel}>SUPPORT</Text>
         <View style={styles.menuCard}>
-          <MenuRow icon="headset-outline" title="Help & support" subtitle="We're here to help" onPress={() => toast('Support is available from the Account section on the website', 'info')} />
+          <MenuRow icon="headset-outline" title="Help & support" subtitle="Tickets, replies & help centre" onPress={() => navigation.navigate(user ? 'Support' : 'Auth', user ? undefined : { redirect: 'Support' })} />
           <View style={styles.menuDivider} />
           <MenuRow icon="shield-checkmark-outline" title="Privacy & security" subtitle="Your data, protected" onPress={() => toast('Your account data is secure with Qvanto', 'info')} />
           {user ? (
@@ -120,7 +120,7 @@ export function AccountScreen() {
 
         <View style={styles.footer}>
           <Logo compact />
-          <Text style={styles.footerText}>Qvanto Customer App · v1.0.0</Text>
+          <Text style={styles.footerText}>Qvanto Customer App · v1.0.1</Text>
           <Text style={styles.footerSub}>Verified sellers · GST invoices · Easy returns</Text>
         </View>
       </ScrollView>
