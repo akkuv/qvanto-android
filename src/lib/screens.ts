@@ -1,0 +1,25 @@
+export const SCREENS = ['Auth','Home','Search','Category','Product','Compare','Cart','Checkout','Payment','Order','Orders','Offers','Tracking','Returns','Wishlist','Reviews','Wallet','Loyalty','Notifications','Discover','Support'] as const;
+export type ScreenName = typeof SCREENS[number];
+export const API_PATHS: Record<ScreenName, string[]> = {
+  Auth: ['/api/auth/login', '/api/auth/register'],
+  Home: ['/api/products', '/api/vendors'],
+  Search: ['/api/products?q='],
+  Category: ['/api/categories'],
+  Product: ['/api/products/{id}', '/api/products/{id}/reviews'],
+  Compare: ['/api/products'],
+  Cart: ['/api/cart'],
+  Checkout: ['/api/orders'],
+  Payment: ['/api/payments/initiate', '/api/payments/{id}/verify'],
+  Order: ['/api/orders'],
+  Orders: ['/api/orders'],
+  Offers: ['/api/recovery/offers'],
+  Tracking: ['/api/shipments'],
+  Returns: ['/api/returns'],
+  Wishlist: ['/api/wishlist'],
+  Reviews: ['/api/products/{id}/reviews'],
+  Wallet: ['/api/loyalty/account'],
+  Loyalty: ['/api/loyalty/account', '/api/loyalty/rewards'],
+  Notifications: ['/api/notifications/preferences', '/api/notifications/test'],
+  Discover: ['/api/products'],
+  Support: ['/api/support/tickets'],
+};
