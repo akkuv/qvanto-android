@@ -14,7 +14,7 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const { width } = useWindowDimensions();
-  const { products, cms, catalog, user, loading, error, refresh, refreshing } = useStore();
+  const { products, cms, catalog, user, unreadCount, loading, error, refresh, refreshing } = useStore();
   const [showAllDeals, setShowAllDeals] = useState(false);
 
   const categories = useMemo(() => {
@@ -57,8 +57,12 @@ export function HomeScreen() {
               <Text style={styles.locationText}>Deliver to Mumbai · 400001</Text>
             </View>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <IconButton name="notifications-outline" onPress={() => navigation.navigate('Orders')} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <IconButton name="sparkles-outline" onPress={() => navigation.navigate('Discover')} />
+            <View>
+              <IconButton name="notifications-outline" onPress={() => navigation.navigate('Notifications')} />
+              {unreadCount > 0 ? <View style={styles.bellDot}><Text style={styles.bellDotText}>{unreadCount > 9 ? '9+' : unreadCount}</Text></View> : null}
+            </View>
             <Pressable onPress={() => navigation.navigate('AccountTab')} style={styles.avatar}>
               {user?.name ? <Text style={styles.avatarText}>{user.name.trim().slice(0, 1).toUpperCase()}</Text> : <Ionicons name="person-outline" size={18} color={colors.ink} />}
             </Pressable>
@@ -86,6 +90,23 @@ export function HomeScreen() {
           <Text style={styles.searchText}>Search products, brands & categories</Text>
           <View style={styles.filterDot}><Ionicons name="options-outline" size={17} color={colors.goldDark} /></View>
         </Pressable>
+
+        {/* Quick access */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 9, paddingTop: 14 }}>
+          {[
+            { icon: 'sparkles-outline', label: 'Discover', onPress: () => navigation.navigate('Discover') },
+            { icon: 'albums-outline', label: 'Collections', onPress: () => navigation.navigate('Collections') },
+            { icon: 'storefront-outline', label: 'Vendors', onPress: () => navigation.navigate('Vendors') },
+            { icon: 'git-compare-outline', label: 'Compare', onPress: () => navigation.navigate('Compare') },
+            { icon: 'gift-outline', label: 'Rewards', onPress: () => navigation.navigate(user ? 'Rewards' : 'Login', user ? undefined : { redirect: 'Rewards' }) },
+            { icon: 'headset-outline', label: 'Support', onPress: () => navigation.navigate(user ? 'Support' : 'Login', user ? undefined : { redirect: 'Support' }) },
+          ].map(item => (
+            <Pressable key={item.label} style={styles.quickPill} onPress={item.onPress}>
+              <View style={styles.quickIcon}><Ionicons name={item.icon as any} size={16} color={colors.goldDark} /></View>
+              <Text style={styles.quickLabel}>{item.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
 
         {/* Categories */}
         <SectionHeading title="Shop by category" eyebrow="Curated departments" action="All" onAction={() => navigation.navigate('ExploreTab')} />
@@ -143,7 +164,7 @@ export function HomeScreen() {
         {/* Collections */}
         {collections.length > 0 ? (
           <>
-            <SectionHeading title="Editorial collections" eyebrow="Shop the story" />
+            <SectionHeading title="Editorial collections" eyebrow="Shop the story" action="View all" onAction={() => navigation.navigate('Collections')} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}>
               {collections.map(col => (
                 <Pressable
@@ -211,6 +232,11 @@ const styles = StyleSheet.create({
   collectionOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(18,14,10,0.48)' },
   collectionTitle: { color: '#fff', fontFamily: fonts.display, fontSize: 18, fontWeight: '700', lineHeight: 22 },
   collectionSub: { color: 'rgba(255,255,255,0.72)', fontSize: 10.5, marginTop: 4, lineHeight: 14, fontFamily: fonts.sans },
+  bellDot: { position: 'absolute', top: -3, right: -3, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, borderWidth: 1.5, borderColor: colors.bg },
+  bellDotText: { color: '#fff', fontSize: 8, fontFamily: fonts.medium, fontWeight: '800' },
+  quickPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 999, paddingLeft: 5, paddingRight: 11, paddingVertical: 5 },
+  quickIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.goldSoft, alignItems: 'center', justifyContent: 'center' },
+  quickLabel: { fontSize: 11, color: colors.ink, fontFamily: fonts.medium, fontWeight: '700' },
   footerNote: { alignItems: 'center', marginTop: 34, paddingHorizontal: 30 },
   footerText: { color: colors.muted, fontSize: 11, marginTop: 8, textAlign: 'center', fontFamily: fonts.sans },
 });

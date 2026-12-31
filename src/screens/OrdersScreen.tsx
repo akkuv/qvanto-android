@@ -31,7 +31,7 @@ export function OrdersScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <PageHeader title="My orders" subtitle="ORDER HISTORY" onBack={() => navigation.goBack()} />
-        <EmptyState icon="receipt-outline" title="Sign in to see orders" subtitle="Your orders, invoices and delivery updates will appear here." actionLabel="Sign in" onAction={() => navigation.navigate('Auth', { redirect: 'Home' })} />
+        <EmptyState icon="receipt-outline" title="Sign in to see orders" subtitle="Your orders, invoices and delivery updates will appear here." actionLabel="Sign in" onAction={() => navigation.navigate('Login')} />
       </View>
     );
   }

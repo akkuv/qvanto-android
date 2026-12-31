@@ -6,22 +6,33 @@ Premium multi-vendor marketplace customer app built with **Expo SDK 51 + React N
 - **Home** — editorial hero, search pill, shop-by-category, curated grid, deals rail, promo banner, trending grid, editorial collections
 - **Explore / Search** — live search, category chips, deals filter, sort modes, product grid
 - **Category** — collection banner + filtered products
-- **Product detail** — image pager, pricing/discount, quantity selector, highlights, delivery card, reviews, sticky Add to bag / Buy now bar
+- **Product detail** — image pager, pricing/discount, quantity selector, highlights, delivery card, verified reviews + write-review form, product Q&A + ask-question form, share sheet, add-to-compare, sticky Add to bag / Buy now bar
 - **Bag (Cart)** — quantity steppers, remove, free-delivery hint, order summary
 - **Checkout** — validated delivery address, Razorpay Checkout (test mode: UPI, Cards, NetBanking, Wallets) or Cash on Delivery, order summary, sticky place-order bar
-- **Order confirmation / Order details** — success banner, status timeline, items, address, totals, pending-payment **Pay now** action that reopens Razorpay
+- **Order confirmation / Order details** — success banner, status timeline, items, address, totals, seller fulfilment sub-orders, shipment tracking events, pending-payment **Pay now**, return/refund shortcut, support shortcut and cancel-order action
 - **My Orders** — order history with status/payment badges
 - **Wishlist** — saved products grid
-- **Account** — member card, stats, orders/wishlist/address/offers/support menu, sign out
-- **Auth** — polished dark obsidian sign-in / register plus **mobile OTP login** (demo OTP auto-filled when SMS is in demo mode), with guest browsing
+- **Account** — member card, stats, reward/notification badges, quick access to Discover/Collections/Rewards/Compare, full shopping, services and settings menu, sign out
+- **Separate auth screens** — dedicated **Login** screen (email + password), dedicated **Register** screen (name, email, mobile, password), dedicated **OTP Login** screen and **Forgot Password** reset flow — login and registration are no longer combined on one screen
+- **Discover** — editorial stories with next/prev controls, shop-the-edit category chips, curated sections, verified vendor rail and trending products
+- **Collections** — category collections + curated merchandising sections from the live catalog
+- **Vendors / Vendor store** — searchable verified vendor list and full vendor storefront with product grid
+- **Compare products** — compare up to 4 products side-by-side (price, rating, category, brand, seller, stock, highlights)
+- **Profile & security** — edit name/mobile, verified mobile OTP flow, email change with verification code, change password, active sessions list with revoke/sign-out-others, account data export, delete account
+- **Addresses** — full address book: add, edit, delete and set default delivery address
+- **Notifications** — notification inbox with unread badge, mark read / mark all read, plus transactional and recovery/offers channel preferences (in-app, email, SMS, WhatsApp, push)
+- **Rewards & Wallet** — loyalty points, tier, points history, reward redemption, gift-card balance checker, coupon validator, membership plans/billing and referral/reseller program with shareable referral link
+- **Returns & refunds** — return policy, request a return from eligible orders and track status/QC/disposition/refund timeline
+- **Settings** — account, discover, help/policies, legal pages (Privacy, Terms, Shipping, Returns), app info and sign out
+- **Legal pages** — in-app Privacy Policy, Terms of Service, Shipping Policy and Returns & Refund Policy loaded from CMS
 - **Support** — Qvanto Care help centre: create tickets, view conversation threads, send replies and track status/SLA
 - **Offers** — member offers screen
 
 ## Download APK
 
-**v1.0.1 (latest):** https://github.com/akkuv/qvanto-android/releases/download/v1.0.1/Qvanto-Customer-v1.0.1.apk
+**v1.0.2 (latest):** https://github.com/akkuv/qvanto-android/releases/download/v1.0.2/Qvanto-Customer-v1.0.2.apk
 
-- Package: `com.qvanto.app` · Version 1.0.1 (versionCode 2)
+- Package: `com.qvanto.app` · Version 1.0.2 (versionCode 3)
 - API: live Oracle backend `https://132.226.187.171.sslip.io`
 - Signed with the Android debug keystore (installable for testing; Play Store release needs a release keystore + AAB)
 
@@ -70,4 +81,5 @@ Existing deep links remain supported: `qvanto://product/:id`, `qvanto://order/:i
 - Razorpay Checkout runs inside an embedded WebView using Razorpay Checkout.js, with server-side HMAC-SHA256 signature verification. A native Razorpay Android SDK build is a future enhancement.
 - Access tokens expire after 15 minutes; the app automatically refreshes them using a 30-day rotating refresh token stored in SecureStore, so long sessions keep working.
 - Mobile OTP runs through the backend SMS integration. Until MSG91 credentials are configured, OTP is delivered by the backend's DEMO adapter and the code is auto-filled in the app.
-- Uploads/reviews/returns remain available on web; customer app currently covers browse → wishlist → bag → checkout → order tracking + support tickets.
+- Reviews require a completed purchase (verified-purchase gate enforced by the backend). New product questions enter moderation before appearing publicly.
+- Customer app covers browse/search → Discover/Collections/Vendors → wishlist → bag → Razorpay/COD checkout → order tracking/cancellation → returns/refunds → rewards/membership/referrals → notifications, profile/security, addresses, support and settings.

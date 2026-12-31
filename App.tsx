@@ -17,11 +17,26 @@ import { AccountScreen } from './src/screens/AccountScreen';
 import { ProductScreen } from './src/screens/ProductScreen';
 import { CategoryScreen } from './src/screens/CategoryScreen';
 import { CheckoutScreen } from './src/screens/CheckoutScreen';
-import { AuthScreen } from './src/screens/AuthScreen';
 import { OrdersScreen } from './src/screens/OrdersScreen';
 import { OrderDetailScreen } from './src/screens/OrderDetailScreen';
 import { OffersScreen } from './src/screens/OffersScreen';
 import { SupportScreen } from './src/screens/SupportScreen';
+import { LoginScreen } from './src/screens/LoginScreen';
+import { RegisterScreen } from './src/screens/RegisterScreen';
+import { OtpLoginScreen } from './src/screens/OtpLoginScreen';
+import { ForgotPasswordScreen } from './src/screens/ForgotPasswordScreen';
+import { DiscoverScreen } from './src/screens/DiscoverScreen';
+import { CollectionsScreen } from './src/screens/CollectionsScreen';
+import { VendorsScreen } from './src/screens/VendorsScreen';
+import { VendorStoreScreen } from './src/screens/VendorStoreScreen';
+import { CompareScreen } from './src/screens/CompareScreen';
+import { ProfileScreen } from './src/screens/ProfileScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
+import { AddressesScreen } from './src/screens/AddressesScreen';
+import { NotificationsScreen } from './src/screens/NotificationsScreen';
+import { RewardsScreen } from './src/screens/RewardsScreen';
+import { ReturnsScreen } from './src/screens/ReturnsScreen';
+import { LegalScreen } from './src/screens/LegalScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -96,7 +111,22 @@ function RootNavigator() {
       <Stack.Screen name="Order" component={OrderDetailScreen} />
       <Stack.Screen name="Offers" component={OffersScreen} />
       <Stack.Screen name="Support" component={SupportScreen} />
-      <Stack.Screen name="Auth" component={AuthScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="Discover" component={DiscoverScreen} />
+      <Stack.Screen name="Collections" component={CollectionsScreen} />
+      <Stack.Screen name="Vendors" component={VendorsScreen} />
+      <Stack.Screen name="VendorStore" component={VendorStoreScreen} />
+      <Stack.Screen name="Compare" component={CompareScreen} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen name="Settings" component={SettingsScreen} />
+      <Stack.Screen name="Addresses" component={AddressesScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="Rewards" component={RewardsScreen} />
+      <Stack.Screen name="Returns" component={ReturnsScreen} />
+      <Stack.Screen name="Legal" component={LegalScreen} />
+      <Stack.Screen name="Login" component={LoginScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="Register" component={RegisterScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="OtpLogin" component={OtpLoginScreen} options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ animation: 'slide_from_bottom' }} />
     </Stack.Navigator>
   );
 }

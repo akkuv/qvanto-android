@@ -36,7 +36,7 @@ export function WishlistScreen() {
           title="Save your favourites"
           subtitle="Sign in to create a wishlist and keep track of products you love."
           actionLabel="Sign in"
-          onAction={() => navigation.navigate('Auth', { redirect: 'Home' })}
+          onAction={() => navigation.navigate('Login')}
         />
       ) : wishlist.length === 0 ? (
         <EmptyState

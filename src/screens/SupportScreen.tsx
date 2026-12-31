@@ -132,7 +132,7 @@ export function SupportScreen() {
           title="Sign in for support"
           subtitle="Create tickets, chat with our support team and track your issues in one place."
           actionLabel="Sign in"
-          onAction={() => navigation.navigate('Auth', { redirect: 'Home' })}
+          onAction={() => navigation.navigate('Login')}
         />
       </View>
     );
@@ -234,6 +234,10 @@ export function SupportScreen() {
               <Pressable style={styles.contactChip} onPress={() => toast('Email support@qvanto.com for urgent issues', 'info')}>
                 <Ionicons name="mail-outline" size={14} color={colors.goldLight} />
                 <Text style={styles.contactText}>support@qvanto.com</Text>
+              </Pressable>
+              <Pressable style={styles.contactChip} onPress={() => navigation.navigate(user ? 'Returns' : 'Login', user ? undefined : { redirect: 'Returns' })}>
+                <Ionicons name="return-down-back-outline" size={14} color={colors.goldLight} />
+                <Text style={styles.contactText}>Returns & refunds</Text>
               </Pressable>
               <View style={styles.contactChip}>
                 <Ionicons name="time-outline" size={14} color={colors.goldLight} />

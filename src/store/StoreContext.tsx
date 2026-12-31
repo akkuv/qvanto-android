@@ -59,7 +59,8 @@ export type Cms = {
   announcement?: string; featuredCategories?: string[];
   [key: string]: any;
 };
-export type Catalog = { categories: string[]; brands: string[]; collections: any[] };
+export type Catalog = { categories: string[]; brands: string[]; collections: any[]; sections?: any[] };
+export type NotificationItem = { id: string; title?: string; message?: string; channel?: string; template?: string; read?: boolean; createdAt?: string; [key: string]: any };
 export type ToastType = 'success' | 'error' | 'info';
 export type OtpSendResponse = { sent?: boolean; mobile?: string; provider?: string; mode?: string; devOtp?: string; expiresInSeconds?: number; resendAfterSeconds?: number; message?: string; error?: string };
 
@@ -78,6 +79,9 @@ type StoreValue = {
   wishlist: Product[];
   orders: Order[];
   addresses: Address[];
+  notifications: NotificationItem[];
+  unreadCount: number;
+  compareIds: string[];
   toast: (message: string, type?: ToastType) => void;
   refresh: () => Promise<void>;
   loadProduct: (id: string) => Promise<Product>;
@@ -94,6 +98,18 @@ type StoreValue = {
   sendOtp: (mobile: string) => Promise<OtpSendResponse>;
   verifyOtp: (input: { mobile: string; otp: string; name?: string }) => Promise<User>;
   refreshOrders: () => Promise<void>;
+  refreshAddresses: () => Promise<void>;
+  refreshNotifications: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  updateProfile: (input: { name?: string; phone?: string }) => Promise<User>;
+  refreshProfile: () => Promise<User>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  adoptSession: (data: { token: string; refreshToken?: string; user?: User }) => Promise<void>;
+  deleteAccount: (password: string, confirm: string) => Promise<void>;
+  toggleCompare: (product: Product) => void;
+  clearCompare: () => void;
+  isCompared: (id: string) => boolean;
   fetchOffers: () => Promise<any>;
 };
 
@@ -114,6 +130,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [wishlist, setWishlist] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [addresses, setAddresses] = useState<Address[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
   const [toastState, setToastState] = useState<{ message: string; type: ToastType; id: number } | null>(null);
   const tokenRef = useRef<string | null>(null);
   const refreshTokenRef = useRef<string | null>(null);
@@ -141,6 +159,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setWishlist([]);
         setOrders([]);
         setAddresses([]);
+        setNotifications([]);
         toast('Your session expired. Please sign in again.', 'info');
       }
       return null;
@@ -170,6 +189,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setWishlist([]);
         setOrders([]);
         setAddresses([]);
+        setNotifications([]);
         toast('Your session expired. Please sign in again.', 'info');
       }
       return null;
@@ -218,6 +238,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       categories: Array.isArray(cat?.categories) ? cat.categories : [],
       brands: Array.isArray(cat?.brands) ? cat.brands : [],
       collections: Array.isArray(cat?.collections) ? cat.collections : [],
+      sections: Array.isArray(cat?.sections) ? cat.sections : [],
     });
   }, []);
 
@@ -266,9 +287,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch { setWishlist([]); }
   }, []);
 
+  const loadNotifications = useCallback(async () => {
+    if (!tokenRef.current) { setNotifications([]); return; }
+    try {
+      const data = await apiFetch<NotificationItem[]>('/api/notifications');
+      setNotifications(Array.isArray(data) ? data : []);
+    } catch { /* keep previous notifications */ }
+  }, []);
+
   const loadAccountData = useCallback(async () => {
-    await Promise.all([loadCart(), loadWishlist(), loadOrders(), loadAddresses()]);
-  }, [loadCart, loadWishlist, loadOrders, loadAddresses]);
+    await Promise.all([loadCart(), loadWishlist(), loadOrders(), loadAddresses(), loadNotifications()]);
+  }, [loadCart, loadWishlist, loadOrders, loadAddresses, loadNotifications]);
 
   useEffect(() => {
     let mounted = true;
@@ -368,6 +397,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setWishlist([]);
     setOrders([]);
     setAddresses([]);
+    setNotifications([]);
   }, []);
 
   const guestHeaders = useCallback((): Record<string, string> => guestRef.current ? { 'X-Guest-Token': guestRef.current } : {}, []);
@@ -485,17 +515,99 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [loadOrders, loadCart]);
 
   const refreshOrders = useCallback(async () => { await loadOrders(); }, [loadOrders]);
+  const refreshAddresses = useCallback(async () => { await loadAddresses(); }, [loadAddresses]);
+  const refreshNotifications = useCallback(async () => { await loadNotifications(); }, [loadNotifications]);
+
+  const markNotificationRead = useCallback(async (id: string) => {
+    await apiFetch(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'POST', body: JSON.stringify({}) });
+    setNotifications(prev => prev.map(n => String(n.id) === String(id) ? { ...n, read: true } : n));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    await apiFetch('/api/notifications/read-all', { method: 'POST', body: JSON.stringify({}) });
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+  }, []);
+
+  const updateProfile = useCallback(async (input: { name?: string; phone?: string }) => {
+    const u = await apiFetch<User>('/api/profile', { method: 'PUT', body: JSON.stringify(input) });
+    userRef.current = u;
+    setUser(u);
+    await saveUser(u);
+    return u;
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    const u = await apiFetch<User>('/api/profile');
+    userRef.current = u;
+    setUser(u);
+    await saveUser(u);
+    return u;
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    const res = await apiFetch<{ ok?: boolean; refreshToken?: string }>('/api/auth/change-password', {
+      method: 'POST', body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    if (res?.refreshToken) {
+      refreshTokenRef.current = res.refreshToken;
+      await saveRefreshToken(res.refreshToken);
+    }
+  }, []);
+
+  const adoptSession = useCallback(async (data: { token: string; refreshToken?: string; user?: User }) => {
+    let nextUser = data.user;
+    if (!nextUser) {
+      nextUser = await apiFetch<User>('/api/profile');
+    }
+    await applyAuthSession({ token: data.token, refreshToken: data.refreshToken, user: nextUser });
+    await loadAccountData();
+  }, [applyAuthSession, loadAccountData]);
+
+  const deleteAccount = useCallback(async (password: string, confirm: string) => {
+    await apiFetch('/api/profile/delete', { method: 'POST', body: JSON.stringify({ password, confirm }) });
+    tokenRef.current = null;
+    refreshTokenRef.current = null;
+    userRef.current = null;
+    guestRef.current = null;
+    await Promise.all([clearSessionStorage(), clearGuestToken()]).catch(() => {});
+    setUser(null);
+    setCart([]);
+    setCartSubtotal(0);
+    setWishlist([]);
+    setOrders([]);
+    setAddresses([]);
+    setNotifications([]);
+  }, []);
+
+  const toggleCompare = useCallback((product: Product) => {
+    const id = String(product.id);
+    setCompareIds(prev => {
+      if (prev.includes(id)) return prev.filter(x => x !== id);
+      if (prev.length >= 4) { toast('You can compare up to 4 products at a time', 'info'); return prev; }
+      toast(`${product.name} added to compare`);
+      return [...prev, id];
+    });
+  }, [toast]);
+
+  const clearCompare = useCallback(() => setCompareIds([]), []);
+  const isCompared = useCallback((id: string) => compareIds.includes(String(id)), [compareIds]);
+
+  const unreadCount = useMemo(() => notifications.filter(n => !n.read).length, [notifications]);
 
   const fetchOffers = useCallback(async () => apiFetch<any>('/api/recovery/offers'), []);
 
   const cartCount = useMemo(() => cart.reduce((sum, item) => sum + Number(item.qty || 1), 0), [cart]);
   const value = useMemo<StoreValue>(() => ({
     ready, loading, refreshing, error, products, cms, catalog, user, cart, cartCount, cartSubtotal,
-    wishlist, orders, addresses, toast, refresh, loadProduct, login, register, logout,
-    addToCart, updateCartQty, removeCartItem, toggleWishlist, isWishlisted, placeOrder, verifyRazorpayPayment, sendOtp, verifyOtp, refreshOrders, fetchOffers,
+    wishlist, orders, addresses, notifications, unreadCount, compareIds, toast, refresh, loadProduct, login, register, logout,
+    addToCart, updateCartQty, removeCartItem, toggleWishlist, isWishlisted, placeOrder, verifyRazorpayPayment, sendOtp, verifyOtp,
+    refreshOrders, refreshAddresses, refreshNotifications, markNotificationRead, markAllNotificationsRead,
+    updateProfile, refreshProfile, changePassword, adoptSession, deleteAccount, toggleCompare, clearCompare, isCompared, fetchOffers,
   }), [ready, loading, refreshing, error, products, cms, catalog, user, cart, cartCount, cartSubtotal,
-    wishlist, orders, addresses, toast, refresh, loadProduct, login, register, logout,
-    addToCart, updateCartQty, removeCartItem, toggleWishlist, isWishlisted, placeOrder, verifyRazorpayPayment, sendOtp, verifyOtp, refreshOrders, fetchOffers]);
+    wishlist, orders, addresses, notifications, unreadCount, compareIds, toast, refresh, loadProduct, login, register, logout,
+    addToCart, updateCartQty, removeCartItem, toggleWishlist, isWishlisted, placeOrder, verifyRazorpayPayment, sendOtp, verifyOtp,
+    refreshOrders, refreshAddresses, refreshNotifications, markNotificationRead, markAllNotificationsRead,
+    updateProfile, refreshProfile, changePassword, adoptSession, deleteAccount, toggleCompare, clearCompare, isCompared, fetchOffers]);
 
   return (
     <StoreContext.Provider value={value}>

@@ -17,16 +17,27 @@ export function CategoryScreen() {
   const { width } = useWindowDimensions();
   const { products, catalog, loading } = useStore();
   const slug = String(route.params?.slug || '');
+  const sectionId = String(route.params?.sectionId || '');
+  const sectionTitle = String(route.params?.sectionTitle || '');
+
+  const section = useMemo(
+    () => (catalog.sections || []).find((sec: any) => String(sec.id) === sectionId || (sectionTitle && normalize(String(sec.title || '')) === normalize(sectionTitle))),
+    [catalog.sections, sectionId, sectionTitle],
+  );
 
   const matched = useMemo(() => {
+    if (section?.category) return String(section.category);
     const cats = catalog.categories || [];
     return cats.find(c => normalize(c) === normalize(slug) || normalize(c).startsWith(normalize(slug))) || slug.replace(/-/g, ' ').replace(/\b\w/g, m => m.toUpperCase());
-  }, [catalog.categories, slug]);
+  }, [catalog.categories, slug, section]);
+  const heading = section?.title || matched;
 
-  const items = useMemo(
-    () => products.filter(p => normalize(String(p.cat || '')) === normalize(matched) || normalize(String(p.section || '')) === normalize(matched)),
-    [products, matched],
-  );
+  const items = useMemo(() => {
+    if (section || sectionId || sectionTitle) {
+      return products.filter(p => String(p.sectionId || '') === String(section?.id || sectionId) || normalize(String(p.section || '')) === normalize(String(section?.title || sectionTitle)));
+    }
+    return products.filter(p => normalize(String(p.cat || '')) === normalize(matched) || normalize(String(p.section || '')) === normalize(matched));
+  }, [products, matched, section, sectionId, sectionTitle]);
   const gridWidth = (width - 40 - 14) / 2;
 
   if (loading && !products.length) return <LoadingView />;
@@ -43,15 +54,15 @@ export function CategoryScreen() {
         ListHeaderComponent={(
           <View style={{ marginHorizontal: -20, marginBottom: 20 }}>
             <View style={styles.banner}>
-              <RemoteImage path={categoryImage(matched)} style={StyleSheet.absoluteFill} />
+              <RemoteImage path={section?.image || categoryImage(matched)} style={StyleSheet.absoluteFill} />
               <View style={styles.overlay} />
               <View style={styles.topRow}>
                 <IconButton name="chevron-back" onPress={() => navigation.goBack()} />
                 <View style={styles.badge}><Text style={styles.badgeText}>{items.length} ITEMS</Text></View>
               </View>
               <View style={styles.bannerText}>
-                <Text style={styles.eyebrow}>COLLECTION</Text>
-                <Text style={styles.title}>{matched}</Text>
+                <Text style={styles.eyebrow}>{section ? 'CURATED SECTION' : 'COLLECTION'}</Text>
+                <Text style={styles.title}>{heading}</Text>
                 <Text style={styles.sub}>Handpicked products from verified Qvanto sellers.</Text>
               </View>
             </View>

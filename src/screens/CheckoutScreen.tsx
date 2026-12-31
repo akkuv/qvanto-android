@@ -85,7 +85,7 @@ export function CheckoutScreen() {
 
   const submit = async () => {
     setFormError(null);
-    if (!user) { navigation.navigate('Auth', { redirect: 'Checkout' }); return; }
+    if (!user) { navigation.navigate('Login'); return; }
     if (!cart.length) { setFormError('Your bag is empty.'); return; }
     if (!validate()) return;
     setBusy(true);
@@ -157,7 +157,7 @@ export function CheckoutScreen() {
           title="Sign in to continue"
           subtitle="Sign in or create your Qvanto account to place an order and track it easily."
           actionLabel="Sign in / Register"
-          onAction={() => navigation.navigate('Auth', { redirect: 'Checkout' })}
+          onAction={() => navigation.navigate('Login')}
         />
       </View>
     );

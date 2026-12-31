@@ -31,7 +31,7 @@ export function CartScreen() {
   };
 
   const goCheckout = () => {
-    if (!user) { navigation.navigate('Auth', { redirect: 'Checkout' }); return; }
+    if (!user) { navigation.navigate('Login', { redirect: 'Checkout' }); return; }
     navigation.navigate('Checkout');
   };
 

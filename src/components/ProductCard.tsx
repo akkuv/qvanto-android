@@ -25,7 +25,7 @@ export function ProductCard({ product, width, horizontal = false }: { product: a
     } catch (err: any) {
       if (err?.code === 'LOGIN_REQUIRED') {
         toast('Sign in to save favourites', 'info');
-        navigation.navigate('Auth', { redirect: 'Home' });
+        navigation.navigate('Login');
       } else {
         toast('Could not update wishlist', 'error');
       }

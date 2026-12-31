@@ -48,9 +48,17 @@ export function ExploreScreen() {
           <Text style={styles.eyebrow}>DISCOVER</Text>
           <Text style={styles.title}>Explore Qvanto</Text>
         </View>
-        <Pressable onPress={() => navigation.navigate('WishlistTab')} style={styles.savedBtn}>
-          <Ionicons name="heart-outline" size={20} color={colors.ink} />
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pressable onPress={() => navigation.navigate('Discover')} style={styles.savedBtn} accessibilityLabel="Discover">
+            <Ionicons name="sparkles-outline" size={19} color={colors.ink} />
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate('Vendors')} style={styles.savedBtn} accessibilityLabel="Vendors">
+            <Ionicons name="storefront-outline" size={19} color={colors.ink} />
+          </Pressable>
+          <Pressable onPress={() => navigation.navigate('WishlistTab')} style={styles.savedBtn} accessibilityLabel="Wishlist">
+            <Ionicons name="heart-outline" size={20} color={colors.ink} />
+          </Pressable>
+        </View>
       </View>
 
       <View style={styles.searchWrap}>

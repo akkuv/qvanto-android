@@ -28,7 +28,7 @@ export function OffersScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <PageHeader title="Offers" subtitle="MEMBER PRIVILEGES" onBack={() => navigation.goBack()} />
-        <EmptyState icon="pricetag-outline" title="Member-only offers" subtitle="Sign in to unlock personalised offers, coupons and rewards." actionLabel="Sign in" onAction={() => navigation.navigate('Auth', { redirect: 'Home' })} />
+        <EmptyState icon="pricetag-outline" title="Member-only offers" subtitle="Sign in to unlock personalised offers, coupons and rewards." actionLabel="Sign in" onAction={() => navigation.navigate('Login')} />
       </View>
     );
   }

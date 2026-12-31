@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { colors, fonts, radius, shadow, inr, categoryImage } from '../theme';
@@ -19,6 +19,8 @@ export function OrderDetailScreen() {
   const [loading, setLoading] = useState(!order);
   const [rzpSession, setRzpSession] = useState<RazorpaySession | null>(null);
   const [paying, setPaying] = useState(false);
+  const [tracking, setTracking] = useState<any>(null);
+  const [cancelling, setCancelling] = useState(false);
   const paymentPending = String(route.params?.paymentPending || '') === '1';
 
   useEffect(() => {
@@ -34,6 +36,33 @@ export function OrderDetailScreen() {
     return () => { alive = false; };
   }, [id, orders, user]);
 
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    apiFetch<any>(`/api/orders/${encodeURIComponent(id)}/tracking`)
+      .then(t => { if (alive && t) setTracking(t); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [id, user, order?.status, order?.paymentStatus]);
+
+  const cancelOrder = () => {
+    if (!order) return;
+    Alert.alert('Cancel this order?', 'All cancellable items in this order will be cancelled. Any eligible refund will be processed to your original payment method.', [
+      { text: 'Keep order', style: 'cancel' },
+      {
+        text: 'Cancel order', style: 'destructive', onPress: async () => {
+          setCancelling(true);
+          try {
+            const updated = await apiFetch<Order>(`/api/orders/${encodeURIComponent(order.id)}/cancel`, { method: 'POST', body: JSON.stringify({}) });
+            setOrder(updated);
+            await refreshOrders();
+            toast('Order cancelled');
+          } catch (e) { toast(errorMessage(e, 'Could not cancel order'), 'error'); }
+          finally { setCancelling(false); }
+        },
+      },
+    ]);
+  };
 
   const payNow = async () => {
     if (!order) return;
@@ -101,6 +130,10 @@ export function OrderDetailScreen() {
   const statusRaw = String(order.status || 'PLACED').toUpperCase();
   const stepIndex = statusRaw.includes('DELIVER') ? 3 : statusRaw.includes('SHIP') ? 2 : ['CONFIRMED', 'PAID', 'PACKED', 'PROCESSING'].some(s => statusRaw.includes(s)) ? 1 : 0;
   const date = String(order.createdAt || order.date || '').slice(0, 16).replace('T', ' ');
+  const subOrders = Array.isArray(tracking?.subOrders) ? tracking.subOrders : (Array.isArray(order.subOrders) ? order.subOrders : []);
+  const shipments = Array.isArray(tracking?.shipments) ? tracking.shipments : [];
+  const canCancel = !['CANCELLED', 'DELIVERED', 'COMPLETED', 'RETURNED', 'REJECTED'].includes(statusRaw)
+    && !(subOrders.length > 0 && subOrders.every((so: any) => ['CANCELLED', 'REJECTED', 'DELIVERED', 'COMPLETED', 'RETURNED'].includes(String(so.status || '').toUpperCase())));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -187,11 +220,77 @@ export function OrderDetailScreen() {
           {address.phone ? <Text style={styles.addrText}>Phone: {address.phone}</Text> : null}
         </View>
 
-        <Pressable style={styles.helpRow} onPress={() => navigation.navigate('Support', { orderId: order.id })}>
-          <Ionicons name="headset-outline" size={19} color={colors.goldDark} />
-          <Text style={{ flex: 1, fontSize: 13, color: colors.inkSoft, fontFamily: fonts.medium, fontWeight: '600' }}>Need help with this order?</Text>
-          <Ionicons name="chevron-forward" size={17} color={colors.muted} />
-        </Pressable>
+        {subOrders.length > 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Seller fulfilment</Text>
+            {subOrders.map((so: any, idx: number) => (
+              <View key={String(so.id || idx)} style={[styles.subRow, idx > 0 && { borderTopWidth: 1, borderColor: colors.line }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.subTitle}>{so.id}</Text>
+                  <Text style={styles.subMeta}>{so.vendorId || 'Verified seller'} · {inr(Number(so.subtotal || 0))} · {(so.items || []).length} item{(so.items || []).length === 1 ? '' : 's'}</Text>
+                </View>
+                <StatusPill status={so.status || 'PENDING'} />
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        {tracking ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Shipment tracking</Text>
+            {shipments.length === 0 ? (
+              <Text style={styles.trackEmpty}>No shipment has been created yet. The seller will dispatch your items soon.</Text>
+            ) : shipments.map((sh: any, idx: number) => (
+              <View key={String(sh.id || idx)} style={[styles.shipBox, idx > 0 && { marginTop: 12 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={styles.subTitle}>{sh.id || 'Shipment'}</Text>
+                  <StatusPill status={sh.status || 'CREATED'} />
+                </View>
+                <Text style={styles.subMeta}>{sh.provider || 'Courier'} · Tracking {sh.trackingNumber || '—'}</Text>
+                {Array.isArray(sh.events) && sh.events.length > 0 ? (
+                  <View style={styles.eventList}>
+                    {sh.events.map((ev: any, i: number) => (
+                      <View key={i} style={styles.eventRow}>
+                        <View style={styles.eventDot} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.eventTitle}>{String(ev.status || '').replace(/_/g, ' ')}</Text>
+                          <Text style={styles.eventSub}>{String(ev.at || '').slice(0, 16)}{ev.note ? ` · ${ev.note}` : ''}</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            ))}
+            {Array.isArray(order.statusHistory) && order.statusHistory.length > 0 ? (
+              <View style={{ marginTop: 12, borderTopWidth: 1, borderColor: colors.line, paddingTop: 10 }}>
+                {[...order.statusHistory].reverse().slice(0, 4).map((h: any, i: number) => (
+                  <Text key={i} style={styles.historyLine}>• {String(h.status || '').replace(/_/g, ' ')} · {String(h.at || '').slice(0, 16)}{h.note ? ` · ${h.note}` : ''}</Text>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+          <Pressable style={styles.helpRow} onPress={() => navigation.navigate('Returns', { orderId: order.id })}>
+            <Ionicons name="return-down-back-outline" size={19} color={colors.goldDark} />
+            <Text style={styles.helpText}>Return / refund</Text>
+            <Ionicons name="chevron-forward" size={17} color={colors.muted} />
+          </Pressable>
+          <Pressable style={styles.helpRow} onPress={() => navigation.navigate('Support', { orderId: order.id })}>
+            <Ionicons name="headset-outline" size={19} color={colors.goldDark} />
+            <Text style={styles.helpText}>Need help?</Text>
+            <Ionicons name="chevron-forward" size={17} color={colors.muted} />
+          </Pressable>
+        </View>
+
+        {canCancel ? (
+          <Pressable style={styles.cancelRow} onPress={cancelOrder} disabled={cancelling}>
+            <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
+            <Text style={styles.cancelText}>{cancelling ? 'Cancelling order…' : 'Cancel this order'}</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
       <RazorpayModal
         session={rzpSession}
@@ -235,5 +334,19 @@ const styles = StyleSheet.create({
   pendingIcon: { width: 40, height: 40, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   pendingTitle: { fontSize: 13.5, color: colors.ink, fontFamily: fonts.medium, fontWeight: '700' },
   pendingSub: { fontSize: 10.5, color: colors.muted, marginTop: 2, lineHeight: 15, fontFamily: fonts.sans },
-  helpRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.goldSoft, borderRadius: 18, padding: 15 },
+  helpRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.goldSoft, borderRadius: 18, padding: 13 },
+  helpText: { flex: 1, fontSize: 11.5, color: colors.inkSoft, fontFamily: fonts.medium, fontWeight: '600' },
+  cancelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: colors.dangerSoft, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: '#F3D4CF' },
+  cancelText: { fontSize: 12.5, color: colors.danger, fontFamily: fonts.medium, fontWeight: '700' },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 },
+  subTitle: { fontSize: 12, color: colors.ink, fontFamily: fonts.medium, fontWeight: '700' },
+  subMeta: { fontSize: 10.5, color: colors.muted, marginTop: 2, fontFamily: fonts.sans },
+  trackEmpty: { fontSize: 12, color: colors.muted, lineHeight: 18, fontFamily: fonts.sans },
+  shipBox: { backgroundColor: colors.surfaceWarm, borderRadius: 15, borderWidth: 1, borderColor: colors.line, padding: 12 },
+  eventList: { marginTop: 8, gap: 7 },
+  eventRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  eventDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.gold, marginTop: 4 },
+  eventTitle: { fontSize: 10.5, color: colors.ink, fontFamily: fonts.medium, fontWeight: '700' },
+  eventSub: { fontSize: 9.5, color: colors.muted, marginTop: 1, fontFamily: fonts.sans },
+  historyLine: { fontSize: 10.5, color: colors.muted, lineHeight: 17, fontFamily: fonts.sans },
 });

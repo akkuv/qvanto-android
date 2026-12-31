@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Dimensions, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, ActivityIndicator,
+  Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, Share,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { colors, fonts, radius, shadow, inr, discountPercent, categoryImage } from '../theme';
 import { useStore, Product } from '../store/StoreContext';
-import { apiFetch } from '../lib/api';
+import { apiFetch, errorMessage } from '../lib/api';
 import { IconButton, PrimaryButton, QtyStepper, RemoteImage, RatingPill, LoadingView, ErrorView } from '../components/ui';
 
 export function ProductScreen() {
@@ -15,7 +15,7 @@ export function ProductScreen() {
   const route = useRoute<any>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { products, loadProduct, addToCart, isWishlisted, toggleWishlist, toast } = useStore();
+  const { products, loadProduct, addToCart, isWishlisted, toggleWishlist, isCompared, toggleCompare, user, toast } = useStore();
   const id = String(route.params?.id || '');
   const cached = products.find(p => String(p.id) === id) || null;
   const [product, setProduct] = useState<Product | null>(cached);
@@ -25,6 +25,14 @@ export function ProductScreen() {
   const [photo, setPhoto] = useState(0);
   const [adding, setAdding] = useState(false);
   const [reviews, setReviews] = useState<any[]>([]);
+  const [questions, setQuestions] = useState<any[]>([]);
+  const [showReview, setShowReview] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [showQuestion, setShowQuestion] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [questionBusy, setQuestionBusy] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
@@ -35,8 +43,18 @@ export function ProductScreen() {
       .catch((e: any) => { if (alive) setError(e?.message || 'Product not found'); })
       .finally(() => { if (alive) setLoading(false); });
     apiFetch<any[]>(`/api/products/${encodeURIComponent(id)}/reviews`).then(r => { if (alive) setReviews(Array.isArray(r) ? r : []); }).catch(() => {});
+    apiFetch<any[]>(`/api/products/${encodeURIComponent(id)}/questions`).then(r => { if (alive) setQuestions(Array.isArray(r) ? r : []); }).catch(() => {});
     return () => { alive = false; };
   }, [id, loadProduct]);
+
+  const reloadReviews = async () => {
+    try { const r = await apiFetch<any[]>(`/api/products/${encodeURIComponent(id)}/reviews`); setReviews(Array.isArray(r) ? r : []); } catch {}
+    try { const p = await loadProduct(id); setProduct(p); } catch {}
+  };
+
+  const reloadQuestions = async () => {
+    try { const r = await apiFetch<any[]>(`/api/products/${encodeURIComponent(id)}/questions`); setQuestions(Array.isArray(r) ? r : []); } catch {}
+  };
 
   const images = useMemo(() => {
     const list = product?.images?.length ? product.images.slice() : [];
@@ -60,9 +78,47 @@ export function ProductScreen() {
     } catch (e: any) {
       if (e?.code === 'LOGIN_REQUIRED') {
         toast('Sign in to save favourites', 'info');
-        navigation.navigate('Auth', { redirect: 'Home' });
+        navigation.navigate('Login');
       } else toast(e?.message || 'Could not update wishlist', 'error');
     }
+  };
+
+  const onShare = async () => {
+    try {
+      await Share.share({ title: product.name, message: `Check out ${product.name} on Qvanto for ${inr(product.price)}: https://qvanto.app/product/${product.id}` });
+    } catch { toast('Could not open share sheet', 'error'); }
+  };
+
+  const onCompare = () => {
+    const was = isCompared(product.id);
+    toggleCompare(product);
+    if (was) toast('Removed from compare', 'info');
+  };
+
+  const submitReview = async () => {
+    if (!user) { toast('Sign in to write a review', 'info'); navigation.navigate('Login'); return; }
+    if (!comment.trim()) { toast('Please write your review before submitting', 'error'); return; }
+    setReviewBusy(true);
+    try {
+      await apiFetch(`/api/products/${encodeURIComponent(id)}/reviews`, { method: 'POST', body: JSON.stringify({ rating, comment: comment.trim() }) });
+      setComment(''); setRating(5); setShowReview(false);
+      toast('Review published — thank you!');
+      await reloadReviews();
+    } catch (e) { toast(errorMessage(e, 'Could not submit review'), 'error'); }
+    finally { setReviewBusy(false); }
+  };
+
+  const submitQuestion = async () => {
+    if (!user) { toast('Sign in to ask a question', 'info'); navigation.navigate('Login'); return; }
+    if (question.trim().length < 5) { toast('Question must be at least 5 characters', 'error'); return; }
+    setQuestionBusy(true);
+    try {
+      await apiFetch(`/api/products/${encodeURIComponent(id)}/questions`, { method: 'POST', body: JSON.stringify({ question: question.trim() }) });
+      setQuestion(''); setShowQuestion(false);
+      toast('Question submitted for moderation');
+      await reloadQuestions();
+    } catch (e) { toast(errorMessage(e, 'Could not submit question'), 'error'); }
+    finally { setQuestionBusy(false); }
   };
 
   const doAdd = async (buyNow = false) => {
@@ -94,8 +150,9 @@ export function ProductScreen() {
           </ScrollView>
           <View style={styles.photoTop}>
             <IconButton name="chevron-back" onPress={() => navigation.goBack()} bg="rgba(255,255,255,0.94)" bordered={false} />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <IconButton name="share-social-outline" onPress={() => toast('Link copied to share', 'info')} bg="rgba(255,255,255,0.94)" bordered={false} />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <IconButton name="share-social-outline" onPress={onShare} bg="rgba(255,255,255,0.94)" bordered={false} />
+              <IconButton name={isCompared(product.id) ? 'git-compare' : 'git-compare-outline'} color={isCompared(product.id) ? colors.goldDark : colors.ink} onPress={onCompare} bg="rgba(255,255,255,0.94)" bordered={false} />
               <IconButton name={saved ? 'heart' : 'heart-outline'} color={saved ? colors.danger : colors.ink} onPress={onWish} bg="rgba(255,255,255,0.94)" bordered={false} />
             </View>
           </View>
@@ -166,18 +223,87 @@ export function ProductScreen() {
 
           <View style={styles.divider} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <Text style={styles.sectionLabel}>Reviews</Text>
-            <Text style={styles.reviewCount}>{reviews.length ? `${reviews.length} verified review${reviews.length > 1 ? 's' : ''}` : 'Be the first to review'}</Text>
+            <View>
+              <Text style={styles.sectionLabel}>Reviews</Text>
+              <Text style={styles.reviewCount}>{reviews.length ? `${reviews.length} verified review${reviews.length > 1 ? 's' : ''}` : 'Be the first to review'}</Text>
+            </View>
+            <Pressable onPress={() => setShowReview(v => !v)} style={styles.inlineBtn}>
+              <Ionicons name={showReview ? 'close' : 'create-outline'} size={14} color={colors.goldDark} />
+              <Text style={styles.inlineBtnText}>{showReview ? 'Cancel' : 'Write a review'}</Text>
+            </Pressable>
           </View>
+          {showReview ? (
+            <View style={styles.formCard}>
+              <Text style={styles.formTitle}>Share your experience</Text>
+              <Text style={styles.formSub}>Verified buyers can review this product after delivery.</Text>
+              <View style={styles.starRow}>
+                {[1, 2, 3, 4, 5].map(n => (
+                  <Pressable key={n} onPress={() => setRating(n)} hitSlop={4} accessibilityLabel={`${n} star`}>
+                    <Ionicons name={n <= rating ? 'star' : 'star-outline'} size={26} color={n <= rating ? colors.star : colors.faint} />
+                  </Pressable>
+                ))}
+                <Text style={styles.ratingLabel}>{rating}/5</Text>
+              </View>
+              <TextInput
+                style={styles.textArea}
+                value={comment}
+                onChangeText={setComment}
+                placeholder="What did you like or dislike? How was the quality?"
+                placeholderTextColor={colors.faint}
+                multiline
+                maxLength={1000}
+                textAlignVertical="top"
+              />
+              <PrimaryButton label="Publish review" icon="star-outline" onPress={submitReview} loading={reviewBusy} style={{ marginTop: 12 }} />
+            </View>
+          ) : null}
           {reviews.length === 0 ? (
             <Text style={styles.description}>No reviews yet. Share your experience after your order arrives.</Text>
-          ) : reviews.slice(0, 3).map((r, idx) => (
+          ) : reviews.slice(0, 5).map((r, idx) => (
             <View key={idx} style={{ paddingVertical: 10, borderTopWidth: idx ? 1 : 0, borderColor: colors.line }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Text style={styles.reviewName}>{r.userName || r.user || 'Qvanto customer'}</Text>
                 <RatingPill rating={Number(r.rating) || 5} small />
               </View>
               <Text style={styles.reviewText}>{r.comment || r.text || ''}</Text>
+              {r.verified ? <Text style={styles.verifiedTag}>✓ Verified purchase</Text> : null}
+            </View>
+          ))}
+
+          <View style={styles.divider} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <View>
+              <Text style={styles.sectionLabel}>Questions & Answers</Text>
+              <Text style={styles.reviewCount}>{questions.length ? `${questions.length} answered question${questions.length > 1 ? 's' : ''}` : 'Ask the seller'}</Text>
+            </View>
+            <Pressable onPress={() => setShowQuestion(v => !v)} style={styles.inlineBtn}>
+              <Ionicons name={showQuestion ? 'close' : 'help-circle-outline'} size={15} color={colors.goldDark} />
+              <Text style={styles.inlineBtnText}>{showQuestion ? 'Cancel' : 'Ask a question'}</Text>
+            </Pressable>
+          </View>
+          {showQuestion ? (
+            <View style={styles.formCard}>
+              <Text style={styles.formTitle}>Ask about this product</Text>
+              <Text style={styles.formSub}>Questions are reviewed before they appear publicly.</Text>
+              <TextInput
+                style={styles.textArea}
+                value={question}
+                onChangeText={setQuestion}
+                placeholder="e.g. Does it come with a warranty?"
+                placeholderTextColor={colors.faint}
+                multiline
+                maxLength={500}
+                textAlignVertical="top"
+              />
+              <PrimaryButton label="Submit question" icon="help-circle-outline" onPress={submitQuestion} loading={questionBusy} style={{ marginTop: 12 }} />
+            </View>
+          ) : null}
+          {questions.length === 0 ? (
+            <Text style={styles.description}>No questions yet. Ask the seller anything about this product.</Text>
+          ) : questions.map((q, idx) => (
+            <View key={String(q.id || idx)} style={styles.qaCard}>
+              <Text style={styles.qaQuestion}>Q: {q.question}</Text>
+              <Text style={styles.qaAnswer}>{q.answer ? `A: ${q.answer}` : 'Awaiting seller answer'}</Text>
             </View>
           ))}
         </View>
@@ -228,6 +354,18 @@ const styles = StyleSheet.create({
   reviewCount: { fontSize: 11.5, color: colors.muted, fontFamily: fonts.sans },
   reviewName: { fontSize: 12.5, color: colors.ink, fontFamily: fonts.medium, fontWeight: '700' },
   reviewText: { fontSize: 12.5, color: colors.muted, marginTop: 4, lineHeight: 18, fontFamily: fonts.sans },
+  verifiedTag: { fontSize: 9.5, color: colors.success, marginTop: 5, fontFamily: fonts.medium, fontWeight: '700' },
+  inlineBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.goldSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7 },
+  inlineBtnText: { fontSize: 10.5, color: colors.goldDark, fontFamily: fonts.medium, fontWeight: '700' },
+  formCard: { backgroundColor: colors.surfaceWarm, borderRadius: 18, borderWidth: 1, borderColor: colors.line, padding: 14, marginBottom: 14 },
+  formTitle: { fontFamily: fonts.display, fontSize: 18, fontWeight: '700', color: colors.ink },
+  formSub: { fontSize: 10.5, color: colors.muted, marginTop: 3, lineHeight: 15, fontFamily: fonts.sans },
+  starRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 11, marginBottom: 11 },
+  ratingLabel: { fontSize: 11.5, color: colors.goldDark, marginLeft: 4, fontFamily: fonts.medium, fontWeight: '700' },
+  textArea: { minHeight: 92, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 12, fontSize: 13, lineHeight: 19, color: colors.ink, fontFamily: fonts.sans },
+  qaCard: { backgroundColor: colors.surfaceWarm, borderRadius: 15, borderWidth: 1, borderColor: colors.line, padding: 12, marginBottom: 9 },
+  qaQuestion: { fontSize: 12.5, color: colors.ink, lineHeight: 18, fontFamily: fonts.medium, fontWeight: '700' },
+  qaAnswer: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 5, fontFamily: fonts.sans },
   actionBar: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.line,
     paddingHorizontal: 20, paddingTop: 12, flexDirection: 'row', alignItems: 'center', gap: 10, ...shadow.card,
