@@ -6,7 +6,7 @@ import { colors, fonts, shadow } from '../theme';
 import { useStore } from '../store/StoreContext';
 import { Logo, PageHeader, PrimaryButton } from '../components/ui';
 
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 
 export function SettingsScreen() {
   const navigation = useNavigation<any>();

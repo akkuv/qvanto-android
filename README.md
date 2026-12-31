@@ -3,7 +3,7 @@
 Premium multi-vendor marketplace customer app built with **Expo SDK 51 + React Native + TypeScript**, designed with a warm editorial "Figma-style" design system (obsidian, cream, sand and champagne-gold accents).
 
 ## Screens included
-- **Home** — editorial hero, search pill, shop-by-category, curated grid, deals rail, promo banner, trending grid, editorial collections
+- **Home** — Amazon/Flipkart-style **fixed top search header** with real search input, location row, quick access tiles, editorial hero with Discover CTA, shop-by-category rail, expandable deals rail, curated grid, promo banner, trending grid, editorial collections, verified vendor rail, trust strip and rewards banner
 - **Explore / Search** — live search, category chips, deals filter, sort modes, product grid
 - **Category** — collection banner + filtered products
 - **Product detail** — image pager, pricing/discount, quantity selector, highlights, delivery card, verified reviews + write-review form, product Q&A + ask-question form, share sheet, add-to-compare, sticky Add to bag / Buy now bar
@@ -30,9 +30,9 @@ Premium multi-vendor marketplace customer app built with **Expo SDK 51 + React N
 
 ## Download APK
 
-**v1.0.2 (latest):** https://github.com/akkuv/qvanto-android/releases/download/v1.0.2/Qvanto-Customer-v1.0.2.apk
+**v1.0.3 (latest):** https://github.com/akkuv/qvanto-android/releases/download/v1.0.3/Qvanto-Customer-v1.0.3.apk
 
-- Package: `com.qvanto.app` · Version 1.0.2 (versionCode 3)
+- Package: `com.qvanto.app` · Version 1.0.3 (versionCode 4)
 - API: live Oracle backend `https://132.226.187.171.sslip.io`
 - Signed with the Android debug keystore (installable for testing; Play Store release needs a release keystore + AAB)
 
@@ -72,6 +72,7 @@ See `docs/screenshots/`:
 - `mobile-register.png`
 - `android-support.png`
 - `android-razorpay-checkout.png`
+- `android-home-search.png`
 
 ## Deep links
 Existing deep links remain supported: `qvanto://product/:id`, `qvanto://order/:id`, `qvanto://category/:slug`, `qvanto://cart`, `qvanto://offers` and `https://qvanto.app/...`.

@@ -21,7 +21,7 @@ export async function registerForPushAndBackend(): Promise<string | null> {
   if (!token) return null;
   const platform = Platform.OS === 'ios' ? 'IOS' : Platform.OS === 'android' ? 'ANDROID' : 'WEB';
   try {
-    await registerPushToken(token, { platform, appVersion: '1.0.2' });
+    await registerPushToken(token, { platform, appVersion: '1.0.3' });
   } catch (e) {
     // Not signed in yet or offline; token remains local and can be retried after login.
   }

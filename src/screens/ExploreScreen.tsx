@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
@@ -20,6 +20,12 @@ export function ExploreScreen() {
   const [cat, setCat] = useState('All');
   const [sort, setSort] = useState<'featured' | 'priceLow' | 'priceHigh' | 'rating'>('featured');
   const [dealsOnly, setDealsOnly] = useState(route.params?.filter === 'deals');
+
+  useEffect(() => {
+    if (route.params?.q !== undefined) setQuery(String(route.params.q || ''));
+    if (route.params?.filter === 'deals') { setDealsOnly(true); setCat('All'); }
+    else if (route.params?.filter === 'search' || route.params?.filter === 'all') setDealsOnly(false);
+  }, [route.params?.q, route.params?.filter, route.params?.t]);
 
   const categories = useMemo(() => ['All', ...(catalog.categories || [])], [catalog.categories]);
 

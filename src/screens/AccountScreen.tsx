@@ -172,7 +172,7 @@ export function AccountScreen() {
 
         <View style={styles.footer}>
           <Logo compact />
-          <Text style={styles.footerText}>Qvanto Customer App · v1.0.2</Text>
+          <Text style={styles.footerText}>Qvanto Customer App · v1.0.3</Text>
           <Text style={styles.footerSub}>Verified sellers · GST invoices · Easy returns</Text>
         </View>
       </ScrollView>
